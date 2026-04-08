@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>XAG Overlay</title>
+
+<style>
+html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font-family: Arial, Helvetica, sans-serif;
+    overflow: hidden;
+}
+
+/* CONTAINER */
+.container {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    opacity: 0;
+    transform: translateX(-40px);
+    transition: all 1s ease;
+}
+
+.container.visible {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+/* ROW */
+.row {
+    display: flex;
+    gap: 12px;
+
+    opacity: 0;
+    transform: translateX(-60px);
+    transition: all 0.8s ease;
+}
+
+.row.show {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+/* HIDE */
+.row.hide {
+    opacity: 0;
+    transform: translateX(-200px);
+    transition: all 3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* BOX */
+.box {
+    background: #000;
+
+    border: 4px solid;
+    border-image: linear-gradient(to right, #333333, #ffffff) 1;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* LABEL */
+.label-box {
+    width: 220px;
+    height: 120px;
+
+    font-size: 80px;
+    font-weight: 900;
+    color: #dcdcdc;
+}
+
+/* VALUE */
+.value-box {
+    width: 420px;
+    height: 120px;
+
+    font-size: 90px;
+    font-weight: 900;
+}
+
+/* COLORS */
+.green { color: #40e100; }
+.red { color: #ff0000; }
+</style>
+</head>
+
+<body>
+
+<div class="container" id="container"></div>
+
+<script>
+const container = document.getElementById("container");
+
+const periods = [
+    {h: 6, label: "6H"},
+    {h: 12, label: "12H"},
+    {h: 24, label: "24H"},
+    {h: 48, label: "48H"},
+    {h: 72, label: "72H"},
+    {h: 168, label: "1W"},
+    {h: 720, label: "1M"},
+];
+
+let rows = [];
+
+// --- FETCH (XAGUSDT) ---
+async function getCurrentPrice() {
+    const r = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=XAGUSDT");
+    const d = await r.json();
+    return parseFloat(d.price);
+}
+
+async function getPastPrice(h) {
+    const now = Date.now();
+    const past = now - h * 3600000;
+
+    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=XAGUSDT&interval=1h&startTime=${past}&limit=1`);
+    const d = await r.json();
+
+    if (!d || !d[0]) return 0;
+    return parseFloat(d[0][1]);
+}
+
+// --- BUILD ---
+function createRow(label, value, positive) {
+    const row = document.createElement("div");
+    row.className = "row";
+
+    const labelBox = document.createElement("div");
+    labelBox.className = "box label-box";
+    labelBox.innerText = label;
+
+    const valueBox = document.createElement("div");
+    valueBox.className = "box value-box " + (positive ? "green" : "red");
+    valueBox.innerText = (positive ? "+" : "") + value.toFixed(2) + "%";
+
+    row.appendChild(labelBox);
+    row.appendChild(valueBox);
+
+    return row;
+}
+
+// --- UPDATE ---
+async function update() {
+    container.innerHTML = "";
+    rows = [];
+
+    const current = await getCurrentPrice();
+
+    for (let p of periods) {
+        const past = await getPastPrice(p.h);
+        const change = ((current - past) / past) * 100;
+        const positive = change >= 0;
+
+        const row = createRow(p.label, change, positive);
+        container.appendChild(row);
+        rows.push(row);
+    }
+}
+
+// --- SHOW ---
+function showSequence() {
+    container.classList.add("visible");
+
+    rows.forEach((row, i) => {
+        setTimeout(() => row.classList.add("show"), i * 180);
+    });
+}
+
+// --- HIDE ---
+function hideSequence() {
+    [...rows].reverse().forEach((row, i) => {
+        setTimeout(() => row.classList.add("hide"), i * 220);
+    });
+
+    setTimeout(() => {
+        container.classList.remove("visible");
+        rows.forEach(r => r.classList.remove("show", "hide"));
+    }, 3200);
+}
+
+// --- LOOP ---
+async function loop() {
+    while (true) {
+        await update();
+
+        showSequence();
+        await sleep(30000);
+
+        hideSequence();
+        await sleep(60000);
+    }
+}
+
+function sleep(ms) {
+    return new Promise(r => setTimeout(r, ms));
+}
+
+loop();
+</script>
+
+</body>
+</html>
